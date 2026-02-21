@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Toy Design Workshop</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    overflow: hidden;
+    background: #1a1a2e;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: #fff;
+  }
+  #canvas-container {
+    width: 100vw;
+    height: 100vh;
+    position: fixed;
+    top: 0; left: 0;
+  }
+  canvas { display: block; }
+
+  #ui-overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .title-bar {
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    pointer-events: auto;
+  }
+  .title-bar h1 {
+    font-size: 2.2rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, #ff6b6b, #ffd93d, #6bcb77, #4d96ff, #ff6b6b);
+    background-size: 300% 300%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: gradientShift 4s ease infinite;
+    text-shadow: none;
+    letter-spacing: 2px;
+  }
+  .title-bar p {
+    font-size: 0.9rem;
+    color: rgba(255,255,255,0.6);
+    margin-top: 4px;
+  }
+
+  @keyframes gradientShift {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+
+  .toy-selector {
+    position: absolute;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 14px;
+    pointer-events: auto;
+  }
+  .toy-btn {
+    width: 60px; height: 60px;
+    border-radius: 16px;
+    border: 3px solid rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.08);
+    backdrop-filter: blur(10px);
+    cursor: pointer;
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.6rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .toy-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 13px;
+    opacity: 0;
+    transition: opacity 0.35s;
+  }
+  .toy-btn:hover {
+    transform: translateY(-6px) scale(1.1);
+    border-color: rgba(255,255,255,0.5);
+    box-shadow: 0 12px 30px rgba(0,0,0,0.3);
+  }
+  .toy-btn.active {
+    border-color: #ffd93d;
+    background: rgba(255,217,61,0.2);
+    box-shadow: 0 0 25px rgba(255,217,61,0.3);
+  }
+  .toy-btn .label {
+    position: absolute;
+    bottom: -22px;
+    font-size: 0.6rem;
+    color: rgba(255,255,255,0.7);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .toy-btn:hover .label { opacity: 1; }
+
+  .controls-panel {
+    position: absolute;
+    right: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: auto;
+  }
+  .ctrl-btn {
+    width: 44px; height: 44px;
+    border-radius: 12px;
+    border: 2px solid rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    backdrop-filter: blur(10px);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+    transition: all 0.3s;
+    color: #fff;
+  }
+  .ctrl-btn:hover {
+    background: rgba(255,255,255,0.15);
+    transform: scale(1.1);
+  }
+
+  .color-palette {
+    position: absolute;
+    left: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: auto;
+  }
+  .color-dot {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.2);
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  .color-dot:hover {
+    transform: scale(1.3);
+    border-color: #fff;
+  }
+  .color-dot.active {
+    border-color: #fff;
+    box-shadow: 0 0 15px currentColor;
+  }
+
+  .info-badge {
+    position: absolute;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(255,255,255,0.08);
+    backdrop-filter: blur(10px);
+    padding: 8px 20px;
+    border-radius: 20px;
+    font-size: 0.8rem;
+    color: rgba(255,255,255,0.7);
+    border: 1px solid rgba(255,255,255,0.1);
+    transition: opacity 0.5s;
+  }
+
+  .loading-screen {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: #1a1a2e;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    z-index: 100;
+    transition: opacity 0.8s;
+  }
+  .loading-screen.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .loader {
+    width: 60px; height: 60px;
+    border: 4px solid rgba(255,255,255,0.1);
+    border-top-color: #ffd93d;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  .loader-text {
+    margin-top: 16px;
+    color: rgba(255,255,255,0.6);
+    font-size: 0.9rem;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div class="loading-screen" id="loading">
+  <div class="loader"></div>
+  <div class="loader-text">Building toys...</div>
+</div>
+
+<div id="canvas-container"></div>
+
+<div id="ui-overlay">
+  <div class="title-bar">
+    <h1>✨ TOY WORKSHOP ✨</h1>
+    <p>Interactive 3D Toy Design</p>
+  </div>
+
+  <div class="info-badge" id="info-badge">🖱️ Drag to rotate • Scroll to zoom • Click toys below</div>
+
+  <div class="color-palette" id="color-palette">
+    <div class="color-dot active" style="background:#ff6b6b;color:#ff6b6b" data-color="#ff6b6b"></div>
+    <div class="color-dot" style="background:#ffd93d;color:#ffd93d" data-color="#ffd93d"></div>
+    <div class="color-dot" style="background:#6bcb77;color:#6bcb77" data-color="#6bcb77"></div>
+    <div class="color-dot" style="background:#4d96ff;color:#4d96ff" data-color="#4d96ff"></div>
+    <div class="color-dot" style="background:#e666ff;color:#e666ff" data-color="#e666ff"></div>
+    <div class="color-dot" style="background:#ff9f43;color:#ff9f43" data-color="#ff9f43"></div>
+    <div class="color-dot" style="background:#fff;color:#fff" data-color="#ffffff"></div>
+  </div>
+
+  <div class="controls-panel">
+    <div class="ctrl-btn" id="btn-reset" title="Reset View">🏠</div>
+    <div class="ctrl-btn" id="btn-explode" title="Explode View">💥</div>
+    <div class="ctrl-btn" id="btn-spin" title="Auto Spin">🔄</div>
+    <div class="ctrl-btn" id="btn-bounce" title="Bounce">🎾</div>
+    <div class="ctrl-btn" id="btn-wireframe" title="Wireframe">🔲</div>
+  </div>
+
+  <div class="toy-selector">
+    <div class="toy-btn active" data-toy="robot"><span>🤖</span><span class="label">Robot</span></div>
+    <div class="toy-btn" data-toy="bear"><span>🧸</span><span class="label">Bear</span></div>
+    <div class="toy-btn" data-toy="duck"><span>🦆</span><span class="label">Duck</span></div>
+    <div class="toy-btn" data-toy="blocks"><span>🧱</span><span class="label">Blocks</span></div>
+    <div class="toy-btn" data-toy="top"><span>🪀</span><span class="label">Top</span></div>
+    <div class="toy-btn" data-toy="train"><span>🚂</span><span class="label">Train</span></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function() {
+  // Scene setup
+  const container = document.getElementById('canvas-container');
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+  camera.position.set(6, 5, 8);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.2;
+  container.appendChild(renderer.domElement);
+
+  // Controls
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.maxPolarAngle = Math.PI / 2 + 0.2;
+  controls.minDistance = 4;
+  controls.maxDistance = 20;
+
+  // Background gradient
+  const bgCanvas = document.createElement('canvas');
+  bgCanvas.width = 512; bgCanvas.height = 512;
+  const bgCtx = bgCanvas.getContext('2d');
+  const grad = bgCtx.createRadialGradient(256, 256, 0, 256, 256, 400);
+  grad.addColorStop(0, '#2d2b55');
+  grad.addColorStop(0.5, '#1a1a3e');
+  grad.addColorStop(1, '#0f0f23');
+  bgCtx.fillStyle = grad;
+  bgCtx.fillRect(0, 0, 512, 512);
+  const bgTexture = new THREE.CanvasTexture(bgCanvas);
+  scene.background = bgTexture;
+
+  // Lighting
+  const ambientLight = new THREE.AmbientLight(0x404060, 0.6);
+  scene.add(ambientLight);
+
+  const mainLight = new THREE.DirectionalLight(0xffeedd, 1.2);
+  mainLight.position.set(8, 12, 6);
+  mainLight.castShadow = true;
+  mainLight.shadow.mapSize.set(2048, 2048);
+  mainLight.shadow.camera.near = 0.5;
+  mainLight.shadow.camera.far = 30;
+  mainLight.shadow.camera.left = -10;
+  mainLight.shadow.camera.right = 10;
+  mainLight.shadow.camera.top = 10;
+  mainLight.shadow.camera.bottom = -10;
+  mainLight.shadow.radius = 4;
+  scene.add(mainLight);
+
+  const fillLight = new THREE.DirectionalLight(0x8888ff, 0.4);
+  fillLight.position.set(-5, 3, -5);
+  scene.add(fillLight);
+
+  const rimLight = new THREE.PointLight(0xff6b6b, 0.5, 20);
+  rimLight.position.set(-4, 6, -2);
+  scene.add(rimLight);
+
+  const accentLight = new THREE.PointLight(0x6bcb77, 0.3, 15);
+  accentLight.position.set(4, 2, -4);
+  scene.add(accentLight);
+
+  // Floor
+  const floorGeo = new THREE.CylinderGeometry(6, 6, 0.2, 64);
+  const floorMat = new THREE.MeshStandardMaterial({
+    color: 0x3d3d5c,
+    roughness: 0.6,
+    metalness: 0.1
+  });
+  const floor = new THREE.Mesh(floorGeo, floorMat);
+  floor.position.y = -0.1;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  // Floor ring decoration
+  const ringGeo = new THREE.TorusGeometry(5.5, 0.08, 8, 64);
+  const ringMat = new THREE.MeshStandardMaterial({ color: 0xffd93d, emissive: 0xffd93d, emissiveIntensity: 0.3, metalness: 0.8, roughness: 0.2 });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.01;
+  scene.add(ring);
+
+  // Particles
+  const particleCount = 200;
+  const particleGeo = new THREE.BufferGeometry();
+  const positions = new Float32Array(particleCount * 3);
+  const particleSizes = new Float32Array(particleCount);
+  for (let i = 0; i < particleCount; i++) {
+    positions[i * 3] = (Math.random() - 0.5) * 20;
+    positions[i * 3 + 1] = Math.random() * 12;
+    positions[i * 3 + 2] = (Math.random() - 0.5) * 20;
+    particleSizes[i] = Math.random() * 3 + 1;
+  }
+  particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  particleGeo.setAttribute('size', new THREE.BufferAttribute(particleSizes, 1));
+  const particleMat = new THREE.PointsMaterial({
+    color: 0xffd93d,
+    size: 0.06,
+    transparent: true,
+    opacity: 0.5,
+    blending: THREE.AdditiveBlending
+  });
+  const particles = new THREE.Points(particleGeo, particleMat);
+  scene.add(particles);
+
+  // State
+  let currentToy = 'robot';
+  let selectedColor = '#ff6b6b';
+  let autoSpin = false;
+  let isBouncing = false;
+  let isExploded = false;
+  let isWireframe = false;
+  let toyGroup = new THREE.Group();
+  scene.add(toyGroup);
+
+  // Toy material helper
+  function toyMat(color, opts = {}) {
+    return new THREE.MeshStandardMaterial({
+      color: new THREE.Color(color),
+      roughness: opts.roughness !== undefined ? opts.roughness : 0.35,
+      metalness: opts.metalness !== undefined ? opts.metalness : 0.1,
+      wireframe: isWireframe,
+      ...opts
+    });
+  }
+
+  function glossyMat(color) {
+    return toyMat(color, { roughness: 0.15, metalness: 0.3 });
+  }
+
+  // ====== TOY BUILDERS ======
+
+  function buildRobot() {
+    const group = new THREE.Group();
+
+    // Body
+    const bodyGeo = new THREE.BoxGeometry(1.6, 1.8, 1.2);
+    bodyGeo.translate(0, 0, 0);
+    const body = new THREE.Mesh(bodyGeo, toyMat(selectedColor));
+    body.position.y = 2.2;
+    body.castShadow = true;
+    group.add(body);
+
+    // Body panel
+    const panelGeo = new THREE.BoxGeometry(1.2, 1, 0.1);
+    const panel = new THREE.Mesh(panelGeo, toyMat('#222'));
+    panel.position.set(0, 2.2, 0.61);
+    group.add(panel);
+
+    // Buttons on panel
+    const btnColors = ['#ff6b6b', '#ffd93d', '#6bcb77'];
+    btnColors.forEach((c, i) => {
+      const btnGeo = new THREE.SphereGeometry(0.1, 16, 16);
+      const btn = new THREE.Mesh(btnGeo, glossyMat(c));
+      btn.position.set(-0.3 + i * 0.3, 1.9, 0.7);
+      group.add(btn);
+    });
+
+    // Screen
+    const screenGeo = new THREE.PlaneGeometry(0.8, 0.4);
+    const screenMat = new THREE.MeshStandardMaterial({ color: 0x00ff88, emissive: 0x00ff88, emissiveIntensity: 0.5 });
+    const screen = new THREE.Mesh(screenGeo, screenMat);
+    screen.position.set(0, 2.55, 0.67);
+    group.add(screen);
+
+    // Head
+    const headGeo = new THREE.BoxGeometry(1.2, 1, 1);
+    const head = new THREE.Mesh(headGeo, toyMat(selectedColor));
+    head.position.y = 3.7;
+    head.castShadow = true;
+    group.add(head);
+    head.userData.animate = 'headBob';
+
+    // Eyes
+    [-0.25, 0.25].forEach(x => {
+      const eyeOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.1, 16), toyMat('#fff'));
+      eyeOuter.rotation.x = Math.PI / 2;
+      eyeOuter.position.set(x, 3.8, 0.51);
+      group.add(eyeOuter);
+
+      const eyeInner = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 16), toyMat('#111'));
+      eyeInner.position.set(x, 3.8, 0.58);
+      eyeInner.userData.animate = 'eyeGlow';
+      group.add(eyeInner);
+    });
+
+    // Antenna
+    const antennaGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.5, 8);
+    const antenna = new THREE.Mesh(antennaGeo, toyMat('#888', { metalness: 0.8 }));
+    antenna.position.set(0, 4.45, 0);
+    group.add(antenna);
+
+    const antBall = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), glossyMat('#ff6b6b'));
+    antBall.position.set(0, 4.75, 0);
+    antBall.userData.animate = 'pulse';
+    group.add(antBall);
+
+    // Arms
+    [-1.1, 1.1].forEach(x => {
+      const armGroup = new THREE.Group();
+      const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1, 0.4), toyMat('#888', { metalness: 0.5 }));
+      upperArm.position.y = -0.5;
+      armGroup.add(upperArm);
+
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), toyMat('#ffd93d'));
+      hand.position.y = -1.1;
+      armGroup.add(hand);
+
+      armGroup.position.set(x, 2.8, 0);
+      armGroup.userData.animate = x < 0 ? 'swingLeft' : 'swingRight';
+      group.add(armGroup);
+    });
+
+    // Legs
+    [-0.4, 0.4].forEach(x => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 0.5), toyMat('#4d96ff'));
+      leg.position.set(x, 0.75, 0);
+      leg.castShadow = true;
+      group.add(leg);
+
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.3, 0.7), toyMat('#333'));
+      foot.position.set(x, 0.15, 0.1);
+      foot.castShadow = true;
+      group.add(foot);
+    });
+
+    return group;
+  }
+
+  function buildBear() {
+    const group = new THREE.Group();
+    const brown = selectedColor;
+    const darkBrown = '#8B5E3C';
+
+    // Body
+    const body = new THREE.Mesh(new THREE.SphereGeometry(1.1, 32, 32), toyMat(brown, { roughness: 0.7 }));
+    body.scale.set(1, 1.2, 0.9);
+    body.position.y = 1.8;
+    body.castShadow = true;
+    group.add(body);
+
+    // Belly
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.65, 32, 32), toyMat('#ffeedd', { roughness: 0.8 }));
+    belly.position.set(0, 1.6, 0.6);
+    group.add(belly);
+
+    // Head
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.85, 32, 32), toyMat(brown, { roughness: 0.7 }));
+    head.position.y = 3.4;
+    head.castShadow = true;
+    head.userData.animate = 'headBob';
+    group.add(head);
+
+    // Snout
+    const snout = new THREE.Mesh(new THREE.SphereGeometry(0.35, 32, 32), toyMat('#ffeedd', { roughness: 0.8 }));
+    snout.scale.set(1, 0.8, 0.8);
+    snout.position.set(0, 3.25, 0.7);
+    group.add(snout);
+
+    // Nose
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), toyMat('#333'));
+    nose.position.set(0, 3.32, 0.98);
+    group.add(nose);
+
+    // Eyes
+    [-0.28, 0.28].forEach(x => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 16), toyMat('#111'));
+      eye.position.set(x, 3.55, 0.7);
+      group.add(eye);
+
+      const eyeHighlight = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), toyMat('#fff', { emissive: 0xffffff, emissiveIntensity: 0.5 }));
+      eyeHighlight.position.set(x + 0.03, 3.58, 0.78);
+      group.add(eyeHighlight);
+    });
+
+    // Ears
+    [-0.55, 0.55].forEach(x => {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 16), toyMat(brown, { roughness: 0.7 }));
+      ear.position.set(x, 4.05, -0.1);
+      group.add(ear);
+
+      const earInner = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), toyMat('#ffaaaa'));
+      earInner.position.set(x, 4.05, 0.05);
+      group.add(earInner);
+    });
+
+    // Arms
+    [-0.95, 0.95].forEach((x, i) => {
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.8, 8, 16), toyMat(brown, { roughness: 0.7 }));
+      arm.position.set(x, 2, 0.2);
+      arm.rotation.z = x > 0 ? -0.5 : 0.5;
+      arm.userData.animate = i === 0 ? 'swingLeft' : 'swingRight';
+      arm.castShadow = true;
+      group.add(arm);
+    });
+
+    // Legs
+    [-0.45, 0.45].forEach(x => {
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.5, 8, 16), toyMat(brown, { roughness: 0.7 }));
+      leg.position.set(x, 0.55, 0.15);
+      leg.castShadow = true;
+      group.add(leg);
+
+      const pad = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 16), toyMat('#ffeedd'));
+      pad.scale.set(1, 0.5, 1);
+      pad.position.set(x, 0.25, 0.35);
+      group.add(pad);
+    });
+
+    // Bow tie
+    const bowGeo = new THREE.OctahedronGeometry(0.25, 0);
+    const bow = new THREE.Mesh(bowGeo, glossyMat('#ff6b6b'));
+    bow.scale.set(1.5, 0.8, 0.5);
+    bow.position.set(0, 2.8, 0.7);
+    bow.userData.animate = 'pulse';
+    group.add(bow);
+
+    return group;
+  }
+
+  function buildDuck() {
+    const group = new THREE.Group();
+    const yellow = selectedColor;
+
+    // Body
+    const body = new THREE.Mesh(new THREE.SphereGeometry(1.2, 32, 32), toyMat(yellow, { roughness: 0.2, metalness: 0.05 }));
+    body.scale.set(1, 0.85, 1.2);
+    body.position.y = 1.2;
+    body.castShadow = true;
+    group.add(body);
+
+    // Head
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.75, 32, 32), toyMat(yellow, { roughness: 0.2 }));
+    head.position.set(0, 2.5, 0.5);
+    head.castShadow = true;
+    head.userData.animate = 'headBob';
+    group.add(head);
+
+    // Beak upper
+    const beakUpper = new THREE.Mesh(
+      new THREE.ConeGeometry(0.25, 0.6, 16),
+      toyMat('#ff9f43', { roughness: 0.3 })
+    );
+    beakUpper.rotation.x = Math.PI / 2;
+    beakUpper.position.set(0, 2.45, 1.3);
+    group.add(beakUpper);
+
+    // Beak lower
+    const beakLower = new THREE.Mesh(
+      new THREE.BoxGeometry(0.35, 0.08, 0.4),
+      toyMat('#e67e22', { roughness: 0.3 })
+    );
+    beakLower.position.set(0, 2.32, 1.2);
+    group.add(beakLower);
+
+    // Eyes
+    [-0.25, 0.25].forEach(x => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), toyMat('#111'));
+      eye.position.set(x, 2.65, 1.0);
+      group.add(eye);
+
+      const highlight = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), toyMat('#fff', { emissive: 0xffffff, emissiveIntensity: 0.5 }));
+      highlight.position.set(x + 0.04, 2.7, 1.1);
+      group.add(highlight);
+    });
+
+    // Wings
+    [-1, 1].forEach((side, i) => {
+      const wing = new THREE.Mesh(
+        new THREE.SphereGeometry(0.5, 16, 16),
+        toyMat(yellow, { roughness: 0.2 })
+      );
+      wing.scale.set(0.3, 0.8, 0.6);
+      wing.position.set(side * 1.1, 1.4, 0);
+      wing.rotation.z = side * 0.3;
+      wing.userData.animate = i === 0 ? 'wingLeft' : 'wingRight';
+      group.add(wing);
+    });
+
+    // Tail
+    const tailFeathers = [0, 0.2, -0.2].forEach((off, i) => {
+      const feather = new THREE.Mesh(
+        new THREE.ConeGeometry(0.12, 0.5, 8),
+        toyMat(yellow, { roughness: 0.2 })
+      );
+      feather.position.set(off * 1.2, 1.6 + Math.abs(off), -1.2 - i * 0.1);
+      feather.rotation.x = -0.5;
+      group.add(feather);
+    });
+
+    // Base (water-like)
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.5, 1.8, 0.3, 32),
+      toyMat('#4d96ff', { roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.7 })
+    );
+    base.position.y = 0.15;
+    group.add(base);
+
+    return group;
+  }
+
+  function buildBlocks() {
+    const group = new THREE.Group();
+    const colors = [selectedColor, '#ffd93d', '#6bcb77', '#4d96ff', '#e666ff', '#ff9f43'];
+    const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+    const blockPositions = [
+      { x: 0, y: 0.5, z: 0, size: 1 },
+      { x: 1.1, y: 0.5, z: 0, size: 1 },
+      { x: -1.1, y: 0.5, z: 0, size: 1 },
+      { x: 0.55, y: 1.5, z: 0, size: 1 },
+      { x: -0.55, y: 1.5, z: 0, size: 1 },
+      { x: 0, y: 2.5, z: 0, size: 1 },
+    ];
+
+    blockPositions.forEach((pos, i) => {
+      const geo = new THREE.BoxGeometry(pos.size, pos.size, pos.size);
+      const block = new THREE.Mesh(geo, toyMat(colors[i % colors.length]));
+      block.position.set(pos.x, pos.y, pos.z);
+      block.castShadow = true;
+      block.userData.originalPos = { ...pos };
+      block.userData.animate = 'blockFloat';
+      block.userData.index = i;
+      group.add(block);
+
+      // Add edge lines
+      const edges = new THREE.EdgesGeometry(geo);
+      const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.15 }));
+      line.position.copy(block.position);
+      line.userData.followBlock = i;
+      group.add(line);
+    });
+
+    // Sphere
+    const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.4, 32, 32), glossyMat('#ff6b6b'));
+    sphere.position.set(2, 0.4, 1);
+    sphere.castShadow = true;
+    sphere.userData.animate = 'roll';
+    group.add(sphere);
+
+    // Cylinder
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.8, 16), glossyMat('#6bcb77'));
+    cyl.position.set(-2, 0.4, 0.8);
+    cyl.castShadow = true;
+    cyl.userData.animate = 'spin';
+    group.add(cyl);
+
+    // Cone
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.8, 16), glossyMat('#ffd93d'));
+    cone.position.set(-1.5, 0.4, -1.2);
+    cone.castShadow = true;
+    group.add(cone);
+
+    // Torus
+    const torus = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.12, 16, 32), glossyMat('#e666ff'));
+    torus.position.set(1.5, 0.5, -1);
+    torus.castShadow = true;
+    torus.userData.animate = 'spin';
+    group.add(torus);
+
+    return group;
+  }
+
+  function buildTop() {
+    const group = new THREE.Group();
+
+    // Main body
+    const topBodyGeo = new THREE.LatheGeometry([
+      new THREE.Vector2(0, -0.4),
+      new THREE.Vector2(0.3, 0),
+      new THREE.Vector2(0.9, 0.4),
+      new THREE.Vector2(1.1, 0.8),
+      new THREE.Vector2(1.0, 1.2),
+      new THREE.Vector2(0.7, 1.6),
+      new THREE.Vector2(0.3, 1.9),
+      new THREE.Vector2(0.08, 2.2),
+      new THREE.Vector2(0.12, 2.5),
+      new THREE.Vector2(0.06, 2.8),
+      new THREE.Vector2(0, 3.0),
+    ], 32);
+
+    const topBody = new THREE.Mesh(topBodyGeo, toyMat(selectedColor, { roughness: 0.15, metalness: 0.3 }));
+    topBody.position.y = 0.4;
+    topBody.castShadow = true;
+    group.add(topBody);
+
+    // Color stripes
+    const stripeColors = ['#ffd93d', '#fff', '#4d96ff', '#6bcb77'];
+    stripeColors.forEach((c, i) => {
+      const stripeGeo = new THREE.TorusGeometry(0.75 + i * 0.05, 0.05, 8, 32);
+      const stripe = new THREE.Mesh(stripeGeo, glossyMat(c));
+      stripe.position.y = 1.0 + i * 0.25;
+      stripe.rotation.x = Math.PI / 2;
+      group.add(stripe);
+    });
+
+    // Handle
+    const handleGeo = new THREE.CylinderGeometry(0.12, 0.08, 0.6, 16);
+    const handle = new THREE.Mesh(handleGeo, toyMat('#ffd93d', { metalness: 0.6 }));
+    handle.position.y = 3.5;
+    group.add(handle);
+
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), glossyMat('#ff6b6b'));
+    knob.position.y = 3.85;
+    group.add(knob);
+
+    // Spin effect rings
+    for (let i = 0; i < 3; i++) {
+      const effectRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.5 + i * 0.3, 0.015, 8, 64),
+        new THREE.MeshStandardMaterial({
+          color: 0xffd93d,
+          emissive: 0xffd93d,
+          emissiveIntensity: 0.3,
+          transparent: true,
+          opacity: 0.3 - i * 0.08
+        })
+      );
+      effectRing.rotation.x = Math.PI / 2;
+      effectRing.position.y = 0.05;
+      effectRing.userData.animate = 'effectRing';
+      effectRing.userData.index = i;
+      group.add(effectRing);
+    }
+
+    group.userData.animate = 'topSpin';
+    return group;
+  }
+
+  function buildTrain() {
+    const group = new THREE.Group();
+
+    // Engine body
+    const engineBody = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 1.2, 1.2),
+      toyMat(selectedColor)
+    );
+    engineBody.position.set(0, 1.2, 0);
+    engineBody.castShadow = true;
+    group.add(engineBody);
+
+    // Cabin
+    const cabin = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1.4, 1.1),
+      toyMat('#4d96ff')
+    );
+    cabin.position.set(-0.5, 2.1, 0);
+    cabin.castShadow = true;
+    group.add(cabin);
+
+    // Cabin roof
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(1.2, 0.15, 1.3),
+      toyMat('#333')
+    );
+    roof.position.set(-0.5, 2.85, 0);
+    group.add(roof);
+
+    // Cabin window
+    const window = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.4, 0.5),
+      new THREE.MeshStandardMaterial({ color: 0x88ccff, emissive: 0x88ccff, emissiveIntensity: 0.3 })
+    );
+    window.position.set(-0.5, 2.2, 0.56);
+    group.add(window);
+
+    // Smokestack
+    const stack = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.25, 0.8, 16),
+      toyMat('#333')
+    );
+    stack.position.set(0.6, 2.2, 0);
+    group.add(stack);
+
+    const stackTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.3, 0.2, 0.2, 16),
+      toyMat('#444')
+    );
+    stackTop.position.set(0.6, 2.7, 0);
+    group.add(stackTop);
+
+    // Boiler front
+    const boilerFront = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55, 0.55, 0.1, 16),
+      toyMat('#ffd93d', { metalness: 0.5 })
+    );
+    boilerFront.rotation.z = Math.PI / 2;
+    boilerFront.position.set(1.15, 1.2, 0);
+    group.add(boilerFront);
+
+    // Cowcatcher
+    const cowcatcher = new THREE.Mesh(
+      new THREE.BoxGeometry(0.3, 0.3, 1.4),
+      toyMat('#888', { metalness: 0.5 })
+    );
+    cowcatcher.position.set(1.3, 0.55, 0);
+    group.add(cowcatcher);
+
+    // Wheels
+    const wheelPositions = [
+      { x: -0.6, z: 0.65 }, { x: -0.6, z: -0.65 },
+      { x: 0.3, z: 0.65 }, { x: 0.3, z: -0.65 },
+      { x: 0.9, z: 0.65 }, { x: 0.9, z: -0.65 },
+    ];
+    wheelPositions.forEach(pos => {
+      const wheel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.35, 0.35, 0.12, 16),
+        toyMat('#333', { metalness: 0.4 })
+      );
+      wheel.rotation.x = Math.PI / 2;
+      wheel.position.set(pos.x, 0.35, pos.z);
+      wheel.userData.animate = 'wheelSpin';
+      group.add(wheel);
+
+      // Wheel hub
+      const hub = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 0.14, 8),
+        toyMat('#ffd93d', { metalness: 0.6 })
+      );
+      hub.rotation.x = Math.PI / 2;
+      hub.position.set(pos.x, 0.35, pos.z > 0 ? pos.z + 0.06 : pos.z - 0.06);
+      group.add(hub);
+    });
+
+    // Cargo car
+    const carBody = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 0.8, 1.1),
+      toyMat('#6bcb77')
+    );
+    carBody.position.set(-2.5, 1, 0);
+    carBody.castShadow = true;
+    group.add(carBody);
+
+    // Cargo
+    const cargo1 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), toyMat('#ffd93d'));
+    cargo1.position.set(-2.7, 1.65, 0.15);
+    cargo1.rotation.y = 0.3;
+    group.add(cargo1);
+
+    const cargo2 = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.5, 16), toyMat('#e666ff'));
+    cargo2.position.set(-2.2, 1.65, -0.15);
+    group.add(cargo2);
+
+    // Cargo car wheels
+    [{ x: -2.1, z: 0.6 }, { x: -2.1, z: -0.6 }, { x: -2.9, z: 0.6 }, { x: -2.9, z: -0.6 }].forEach(pos => {
+      const w = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.25, 0.25, 0.1, 16),
+        toyMat('#333', { metalness: 0.4 })
+      );
+      w.rotation.x = Math.PI / 2;
+      w.position.set(pos.x, 0.25, pos.z);
+      w.userData.animate = 'wheelSpin';
+      group.add(w);
+    });
+
+    // Coupling
+    const coupling = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.05, 0.6, 8),
+      toyMat('#888', { metalness: 0.6 })
+    );
+    coupling.rotation.z = Math.PI / 2;
+    coupling.position.set(-1.5, 0.6, 0);
+    group.add(coupling);
+
+    // Rails
+    [-0.5, 0.5].forEach(z => {
+      const rail = new THREE.Mesh(
+        new THREE.BoxGeometry(8, 0.08, 0.12),
+        toyMat('#888', { metalness: 0.5 })
+      );
+      rail.position.set(-0.5, 0.04, z);
+      group.add(rail);
+    });
+
+    // Sleepers
+    for (let i = -4; i <= 3; i++) {
+      const sleeper = new THREE.Mesh(
+        new THREE.BoxGeometry(0.15, 0.06, 1.3),
+        toyMat('#8B5E3C', { roughness: 0.8 })
+      );
+      sleeper.position.set(-0.5 + i * 0.8, 0.01, 0);
+      group.add(sleeper);
+    }
+
+    // Smoke puffs
+    for (let i = 0; i < 5; i++) {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.15 + i * 0.05, 12, 12),
+        new THREE.MeshStandardMaterial({
+          color: 0xdddddd,
+          transparent: true,
+          opacity: 0.5 - i * 0.08
+        })
+      );
+      puff.position.set(0.6 - i * 0.15, 3.1 + i * 0.35, 0);
+      puff.userData.animate = 'smoke';
+      puff.userData.index = i;
+      group.add(puff);
+    }
+
+    return group;
+  }
+
+  // ====== TOY MANAGEMENT ======
+  let currentToyGroup = null;
+
+  function clearToy() {
+    while (toyGroup.children.length > 0) {
+      const child = toyGroup.children[0];
+      toyGroup.remove(child);
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) child.material.dispose();
+    }
+  }
+
+  function spawnToy(type) {
+    clearToy();
+    let newToy;
+    switch (type) {
+      case 'robot': newToy = buildRobot(); break;
+      case 'bear': newToy = buildBear(); break;
+      case 'duck': newToy = buildDuck(); break;
+      case 'blocks': newToy = buildBlocks(); break;
+      case 'top': newToy = buildTop(); break;
+      case 'train': newToy = buildTrain(); break;
+      default: newToy = buildRobot();
+    }
+    toyGroup.add(newToy);
+    currentToyGroup = newToy;
+
+    // Entrance animation
+    newToy.scale.set(0, 0, 0);
+    newToy.userData.spawnTime = performance.now();
+  }
+
+  // ====== UI HANDLERS ======
+  document.querySelectorAll('.toy-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.toy-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentToy = btn.dataset.toy;
+      isExploded = false;
+      spawnToy(currentToy);
+    });
+  });
+
+  document.querySelectorAll('.color-dot').forEach(dot => {
+    dot.addEventListener('click', () => {
+      document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('active'));
+      dot.classList.add('active');
+      selectedColor = dot.dataset.color;
+      spawnToy(currentToy);
+    });
+  });
+
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    camera.position.set(6, 5, 8);
+    controls.target.set(0, 1.5, 0);
+    isExploded = false;
+    autoSpin = false;
+    isBouncing = false;
+    spawnToy(currentToy);
+  });
+
+  document.getElementById('btn-explode').addEventListener('click', () => {
+    isExploded = !isExploded;
+  });
+
+  document.getElementById('btn-spin').addEventListener('click', () => {
+    autoSpin = !autoSpin;
+  });
+
+  document.getElementById('btn-bounce').addEventListener('click', () => {
+    isBouncing = !isBouncing;
+  });
+
+  document.getElementById('btn-wireframe').addEventListener('click', () => {
+    isWireframe = !isWireframe;
+    spawnToy(currentToy);
+  });
+
+  // ====== ANIMATION ======
+  const clock = new THREE.Clock();
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const t = clock.getElapsedTime();
+    const dt = clock.getDelta();
+
+    controls.update();
+
+    // Spawn animation
+    if (currentToyGroup && currentToyGroup.userData.spawnTime) {
+      const elapsed = (performance.now() - currentToyGroup.userData.spawnTime) / 1000;
+      if (elapsed < 0.6) {
+        const s = easeOutBack(Math.min(elapsed / 0.6, 1));
+        currentToyGroup.scale.set(s, s, s);
+      } else {
+        currentToyGroup.scale.set(1, 1, 1);
+        delete currentToyGroup.userData.spawnTime;
+      }
+    }
+
+    // Auto spin
+    if (autoSpin && toyGroup) {
+      toyGroup.rotation.y += 0.015;
+    }
+
+    // Bounce
+    if (isBouncing && toyGroup) {
+      toyGroup.position.y = Math.abs(Math.sin(t * 3)) * 0.5;
+    } else if (toyGroup) {
+      toyGroup.position.y *= 0.95;
+    }
+
+    // Animate children
+    if (currentToyGroup) {
+      currentToyGroup.children.forEach((child, idx) => {
+        // Explode
+        if (isExploded) {
+          const dir = new THREE.Vector3(
+            child.position.x,
+            child.position.y,
+            child.position.z
+          ).normalize();
+          if (dir.length() < 0.1) dir.set(Math.random() - 0.5, 1, Math.random() - 0.5).normalize();
+          child.position.x += dir.x * 0.02;
+          child.position.y += dir.y * 0.02;
+          child.position.z += dir.z * 0.02;
+        }
+
+        const anim = child.userData.animate;
+        if (anim === 'headBob') {
+          child.rotation.z = Math.sin(t * 2) * 0.08;
+          child.rotation.x = Math.sin(t * 1.5) * 0.05;
+        }
+        if (anim === 'pulse') {
+          const s = 1 + Math.sin(t * 4) * 0.15;
+          child.scale.set(s, s, s);
+        }
+        if (anim === 'swingLeft') {
+          child.rotation.x = Math.sin(t * 2) * 0.3;
+        }
+        if (anim === 'swingRight') {
+          child.rotation.x = Math.sin(t * 2 + Math.PI) * 0.3;
+        }
+        if (anim === 'wingLeft') {
+          child.rotation.z = -0.3 + Math.sin(t * 3) * 0.25;
+        }
+        if (anim === 'wingRight') {
+          child.rotation.z = 0.3 - Math.sin(t * 3) * 0.25;
+        }
+        if (anim === 'blockFloat') {
+          const i = child.userData.index || 0;
+          child.position.y = (child.userData.originalPos?.y || 0.5) + Math.sin(t * 1.5 + i * 0.8) * 0.08;
+          child.rotation.y = Math.sin(t + i) * 0.1;
+        }
+        if (anim === 'roll') {
+          child.rotation.x = t * 2;
+          child.rotation.z = t * 1.5;
+        }
+        if (anim === 'spin') {
+          child.rotation.y = t * 2;
+        }
+        if (anim === 'wheelSpin') {
+          child.rotation.z += 0.05;
+        }
+        if (anim === 'smoke') {
+          const i = child.userData.index || 0;
+          const offset = Math.sin(t * 2 + i * 1.2) * 0.15;
+          child.position.x = 0.6 - i * 0.15 + offset;
+          child.position.y = 3.1 + i * 0.35 + Math.sin(t * 1.5 + i) * 0.1;
+          child.scale.setScalar(1 + Math.sin(t * 2 + i) * 0.2);
+        }
+        if (anim === 'effectRing') {
+          const i = child.userData.index || 0;
+          child.rotation.z = t * (2 + i * 0.5);
+          const s = 1 + Math.sin(t * 3 + i) * 0.1;
+          child.scale.set(s, s, 1);
+        }
+        if (anim === 'eyeGlow') {
+          if (child.material) {
+            child.material.emissive = new THREE.Color(0x00ff00);
+            child.material.emissiveIntensity = 0.3 + Math.sin(t * 4) * 0.2;
+          }
+        }
+      });
+
+      // Top spin animation
+      if (currentToyGroup.userData.animate === 'topSpin') {
+        currentToyGroup.rotation.y += 0.08;
+        currentToyGroup.rotation.z = Math.sin(t * 0.5) * 0.05;
+      }
+    }
+
+    // Particles
+    const pPos = particles.geometry.attributes.position.array;
+    for (let i = 0; i < particleCount; i++) {
+      pPos[i * 3 + 1] -= 0.003;
+      if (pPos[i * 3 + 1] < 0) pPos[i * 3 + 1] = 12;
+      pPos[i * 3] += Math.sin(t + i) * 0.001;
+    }
+    particles.geometry.attributes.position.needsUpdate = true;
+
+    // Ring animation
+    ring.material.emissiveIntensity = 0.2 + Math.sin(t * 2) * 0.15;
+
+    // Light animation
+    rimLight.position.x = Math.sin(t * 0.5) * 5;
+    rimLight.position.z = Math.cos(t * 0.5) * 5;
+    accentLight.position.x = Math.cos(t * 0.3) * 4;
+    accentLight.position.z = Math.sin(t * 0.3) * 4;
+
+    renderer.render(scene, camera);
+  }
+
+  function easeOutBack(x) {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  }
+
+  // Resize
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Init
+  controls.target.set(0, 1.5, 0);
+  controls.update();
+  spawnToy('robot');
+
+  setTimeout(() => {
+    document.getElementById('loading').classList.add('hidden');
+  }, 800);
+
+  setTimeout(() => {
+    document.getElementById('info-badge').style.opacity = '0';
+  }, 5000);
+
+  animate();
+})();
+</script>
+</body>
+</html>
